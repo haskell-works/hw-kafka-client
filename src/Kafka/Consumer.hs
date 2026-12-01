@@ -75,7 +75,7 @@ import           Control.Monad.IO.Class     (MonadIO (liftIO))
 import           Control.Monad.Trans.Except (ExceptT (ExceptT), runExceptT)
 import           Data.Bifunctor             (bimap, first)
 import qualified Data.ByteString            as BS
-import           Data.IORef                 (readIORef, writeIORef)
+import           Data.IORef                 (atomicModifyIORef', readIORef, writeIORef)
 import qualified Data.Map                   as M hiding (map, foldr)
 import           Data.Maybe                 (fromMaybe)
 import           Data.Set                   (Set)
@@ -348,11 +348,18 @@ closeConsumer (KafkaConsumer (Kafka k) (KafkaConf _ qr statusVar)) = liftIO $
   -- because closing the consumer will raise callbacks,
   -- prevent the async loop from doing it at the same time
   modifyMVar statusVar $ \_ -> do
+    -- Forget the message queue before closing: rd_kafka_consumer_close serves
+    -- rebalance callbacks, and an assignment among them would forward the
+    -- partition queues into the message queue ('redirectPartitionQueue').
+    -- With the queue destroyed first and still in 'qr', that forwarded into
+    -- freed memory.
+    mq <- atomicModifyIORef' qr (\q -> (Nothing, q))
+    res <- kafkaErrorToMaybe . KafkaResponseError <$> rdKafkaConsumerClose k
     -- librdkafka says:
     --   Prior to destroying the client instance, loose your reference to the
     --   background queue by calling rd_kafka_queue_destroy()
-    readIORef qr >>= mapM_ rdKafkaQueueDestroy
-    res <- kafkaErrorToMaybe . KafkaResponseError <$> rdKafkaConsumerClose k
+    -- The client is destroyed later, by its finalizer.
+    mapM_ rdKafkaQueueDestroy mq
     pure (CallbackPollDisabled, res)
 
 -- | Rewind consumer's consume position to the last committed offsets for the current assignment.
