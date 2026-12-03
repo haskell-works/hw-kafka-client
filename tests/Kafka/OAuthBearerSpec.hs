@@ -7,6 +7,7 @@ import Control.Concurrent      (threadDelay)
 import Control.Concurrent.MVar (MVar, newEmptyMVar, tryPutMVar, tryReadMVar)
 import Control.Exception       (throwIO)
 import Control.Monad           (void, when)
+import Data.ByteString         (ByteString)
 import Data.List               (isInfixOf)
 import Data.Text               (Text)
 import qualified Data.Map      as Map
@@ -29,7 +30,7 @@ validToken = OAuthBearerToken
   , obtExtensions = [("traceId", "abc")]
   }
 
-oauthProducer :: (Maybe Text -> IO (Either Text OAuthBearerToken)) -> (String -> IO ()) -> IO KafkaProducer
+oauthProducer :: (Maybe ByteString -> IO (Either Text OAuthBearerToken)) -> (String -> IO ()) -> IO KafkaProducer
 oauthProducer tokenCallback onError = do
   result <- newProducer $ brokersList [unreachableBroker]
                         <> logLevel KafkaLogEmerg
@@ -60,7 +61,7 @@ pollUntilSet producer var = go (50 :: Int)
       tryReadMVar var >>= maybe (threadDelay 100000 >> go (n - 1)) (pure . Just)
 
 -- Waits for an error containing the given text, skipping broker connection errors.
-pollForError :: (Maybe Text -> IO (Either Text OAuthBearerToken)) -> String -> IO (Maybe String)
+pollForError :: (Maybe ByteString -> IO (Either Text OAuthBearerToken)) -> String -> IO (Maybe String)
 pollForError tokenCallback expected = do
   matching <- newEmptyMVar
   producer <- oauthProducer tokenCallback (\message -> when (expected `isInfixOf` message) (void (tryPutMVar matching message)))

@@ -78,9 +78,9 @@ statsCallback callback =
 --
 -- > 'setCallback' ('oauthbearerTokenRefreshCallback' myTokenCallback)
 -- >
--- > myTokenCallback :: Maybe Text -> IO (Either Text OAuthBearerToken)
+-- > myTokenCallback :: Maybe ByteString -> IO (Either Text OAuthBearerToken)
 -- > myTokenCallback _ = Right <$> fetchToken
-oauthbearerTokenRefreshCallback :: (Maybe Text -> IO (Either Text OAuthBearerToken)) -> Callback
+oauthbearerTokenRefreshCallback :: (Maybe ByteString -> IO (Either Text OAuthBearerToken)) -> Callback
 oauthbearerTokenRefreshCallback callback =
   Callback $ \k -> rdKafkaConfSetOAuthBearerTokenRefreshCb (getRdKafkaConf k) realCb
   where

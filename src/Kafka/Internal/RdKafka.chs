@@ -431,7 +431,7 @@ rdKafkaConfSetStatsCb conf cb = do
 
 ---- OAUTHBEARER Token Refresh Callback
 type OAuthBearerTokenRefreshCallback' = Ptr RdKafkaT -> CString -> Word8Ptr -> IO ()
-type OAuthBearerTokenRefreshCallback  = Ptr RdKafkaT -> Maybe Text -> IO ()
+type OAuthBearerTokenRefreshCallback  = Ptr RdKafkaT -> Maybe ByteString -> IO ()
 
 foreign import ccall safe "wrapper"
     mkOAuthBearerTokenRefreshCallback :: OAuthBearerTokenRefreshCallback' -> IO (FunPtr OAuthBearerTokenRefreshCallback')
@@ -441,18 +441,18 @@ foreign import ccall safe "rd_kafka.h rd_kafka_conf_set_oauthbearer_token_refres
 
 rdKafkaConfSetOAuthBearerTokenRefreshCb :: RdKafkaConfTPtr -> OAuthBearerTokenRefreshCallback -> IO ()
 rdKafkaConfSetOAuthBearerTokenRefreshCb conf cb = do
-    cb' <- mkOAuthBearerTokenRefreshCallback $ \k c _ -> maybePeek peekCText c >>= cb k
+    cb' <- mkOAuthBearerTokenRefreshCallback $ \k c _ -> maybePeek BS.packCString c >>= cb k
     withForeignPtr conf $ \c -> rdKafkaConfSetOAuthBearerTokenRefreshCb' c cb'
 
 foreign import ccall safe "rd_kafka.h rd_kafka_oauthbearer_set_token"
     rdKafkaOAuthBearerSetToken' :: Ptr RdKafkaT -> CString -> CInt64T -> CString -> Ptr CString -> CSize -> CCharBufPointer -> CSize -> IO CInt
 
 -- | Returns the error message when librdkafka rejects the token.
-rdKafkaOAuthBearerSetToken :: Ptr RdKafkaT -> Text -> Int64 -> Text -> [(Text, Text)] -> IO (Maybe Text)
+rdKafkaOAuthBearerSetToken :: Ptr RdKafkaT -> ByteString -> Int64 -> ByteString -> [(ByteString, ByteString)] -> IO (Maybe Text)
 rdKafkaOAuthBearerSetToken k token lifetimeMs principal extensions =
-    withCString (Text.unpack token) $ \token' ->
-    withCString (Text.unpack principal) $ \principal' ->
-    withMany withCString (concatMap (\(key, value) -> [Text.unpack key, Text.unpack value]) extensions) $ \extensions' ->
+    BS.useAsCString token $ \token' ->
+    BS.useAsCString principal $ \principal' ->
+    withMany BS.useAsCString (concatMap (\(key, value) -> [key, value]) extensions) $ \extensions' ->
     withArrayLen extensions' $ \extensionsSize extensionsPtr ->
     allocaBytes nErrorBytes $ \errstr -> do
         err <- rdKafkaOAuthBearerSetToken' k token' (fromIntegral lifetimeMs) principal' extensionsPtr (fromIntegral extensionsSize) errstr (fromIntegral nErrorBytes)

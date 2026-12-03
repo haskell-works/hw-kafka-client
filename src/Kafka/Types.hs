@@ -113,10 +113,10 @@ instance Exception KafkaError where
 --
 -- No 'Show' instance, so the token does not end up in logs by accident.
 data OAuthBearerToken = OAuthBearerToken
-  { obtValue      :: Text           -- ^ The token itself
-  , obtExpiry     :: Millis         -- ^ When the token expires, in milliseconds since the epoch
-  , obtPrincipal  :: Text           -- ^ Kafka principal name associated with the token
-  , obtExtensions :: [(Text, Text)] -- ^ SASL extensions sent to the broker, see <https://tools.ietf.org/html/rfc7628#section-3.1 RFC 7628>
+  { obtValue      :: BS.ByteString                    -- ^ The token itself
+  , obtExpiry     :: Millis                           -- ^ When the token expires, in milliseconds since the epoch
+  , obtPrincipal  :: BS.ByteString                    -- ^ Kafka principal name associated with the token
+  , obtExtensions :: [(BS.ByteString, BS.ByteString)] -- ^ SASL extensions sent to the broker, see <https://tools.ietf.org/html/rfc7628#section-3.1 RFC 7628>
   } deriving (Eq, Generic)
 
 -- | Available /librdkafka/ debug contexts
