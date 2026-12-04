@@ -13,6 +13,7 @@ import Data.Word (Word8)
 import qualified Foreign.Concurrent as Concurrent
 import Foreign.Marshal.Alloc (alloca, allocaBytes)
 import Foreign.Marshal.Array (peekArray, allocaArray, withArrayLen)
+import Foreign.Marshal.Utils (maybePeek, withMany)
 import Foreign.Storable (Storable(..))
 import Foreign.Ptr (Ptr, FunPtr, castPtr, nullPtr)
 import Foreign.ForeignPtr (FinalizerPtr, addForeignPtrFinalizer, newForeignPtr_, withForeignPtr, ForeignPtr, newForeignPtr)
@@ -427,6 +428,57 @@ rdKafkaConfSetStatsCb conf cb = do
     cb' <- mkStatsCallback $ \k j jl _ -> BS.packCStringLen (j, cIntConv jl) >>= cb k >> pure 0
     withForeignPtr conf $ \c -> rdKafkaConfSetStatsCb' c cb'
     return ()
+
+---- OAUTHBEARER Token Refresh Callback
+type OAuthBearerTokenRefreshCallback' = Ptr RdKafkaT -> CString -> Word8Ptr -> IO ()
+type OAuthBearerTokenRefreshCallback  = Ptr RdKafkaT -> Maybe ByteString -> IO ()
+
+foreign import ccall safe "wrapper"
+    mkOAuthBearerTokenRefreshCallback :: OAuthBearerTokenRefreshCallback' -> IO (FunPtr OAuthBearerTokenRefreshCallback')
+
+foreign import ccall safe "rd_kafka.h rd_kafka_conf_set_oauthbearer_token_refresh_cb"
+    rdKafkaConfSetOAuthBearerTokenRefreshCb' :: Ptr RdKafkaConfT -> FunPtr OAuthBearerTokenRefreshCallback' -> IO ()
+
+rdKafkaConfSetOAuthBearerTokenRefreshCb :: RdKafkaConfTPtr -> OAuthBearerTokenRefreshCallback -> IO ()
+rdKafkaConfSetOAuthBearerTokenRefreshCb conf cb = do
+    cb' <- mkOAuthBearerTokenRefreshCallback $ \k c _ -> maybePeek BS.packCString c >>= cb k
+    withForeignPtr conf $ \c -> rdKafkaConfSetOAuthBearerTokenRefreshCb' c cb'
+
+foreign import ccall safe "rd_kafka.h rd_kafka_oauthbearer_set_token"
+    rdKafkaOAuthBearerSetToken' :: Ptr RdKafkaT -> CString -> CInt64T -> CString -> Ptr CString -> CSize -> CCharBufPointer -> CSize -> IO CInt
+
+-- | Returns the error message when librdkafka rejects the token.
+rdKafkaOAuthBearerSetToken :: Ptr RdKafkaT -> ByteString -> Int64 -> ByteString -> [(ByteString, ByteString)] -> IO (Maybe Text)
+rdKafkaOAuthBearerSetToken k token lifetimeMs principal extensions =
+    BS.useAsCString token $ \token' ->
+    BS.useAsCString principal $ \principal' ->
+    withMany BS.useAsCString (concatMap (\(key, value) -> [key, value]) extensions) $ \extensions' ->
+    withArrayLen extensions' $ \extensionsSize extensionsPtr ->
+    allocaBytes nErrorBytes $ \errstr -> do
+        err <- rdKafkaOAuthBearerSetToken' k token' (fromIntegral lifetimeMs) principal' extensionsPtr (fromIntegral extensionsSize) errstr (fromIntegral nErrorBytes)
+        case cIntToEnum err of
+            RdKafkaRespErrNoError -> pure Nothing
+            _                     -> Just <$> peekCText errstr
+
+foreign import ccall safe "rd_kafka.h rd_kafka_oauthbearer_set_token_failure"
+    rdKafkaOAuthBearerSetTokenFailure' :: Ptr RdKafkaT -> CString -> IO CInt
+
+rdKafkaOAuthBearerSetTokenFailure :: Ptr RdKafkaT -> Text -> IO ()
+rdKafkaOAuthBearerSetTokenFailure k reason = do
+    _ <- withCString (Text.unpack reason) $ rdKafkaOAuthBearerSetTokenFailure' k
+    return ()
+
+foreign import ccall safe "rd_kafka.h rd_kafka_conf_enable_sasl_queue"
+    rdKafkaConfEnableSaslQueue' :: Ptr RdKafkaConfT -> CInt -> IO ()
+
+rdKafkaConfEnableSaslQueue :: RdKafkaConfTPtr -> IO ()
+rdKafkaConfEnableSaslQueue conf = withForeignPtr conf $ \c -> rdKafkaConfEnableSaslQueue' c 1
+
+foreign import ccall safe "rd_kafka.h rd_kafka_sasl_background_callbacks_enable"
+    rdKafkaSaslBackgroundCallbacksEnable' :: Ptr RdKafkaT -> IO RdKafkaErrorTPtr
+
+rdKafkaSaslBackgroundCallbacksEnable :: RdKafkaTPtr -> IO RdKafkaErrorTPtr
+rdKafkaSaslBackgroundCallbacksEnable k = withForeignPtr k rdKafkaSaslBackgroundCallbacksEnable'
 
 ---- Socket Callback
 type SocketCallback = Int -> Int -> Int -> Word8Ptr -> IO CInt

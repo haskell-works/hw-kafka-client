@@ -67,6 +67,7 @@ module Kafka.Consumer
 )
 where
 
+import           Control.Applicative        ((<|>))
 import           Control.Arrow              (left, (&&&))
 import           Control.Concurrent         (forkIO, modifyMVar, rtsSupportsBoundThreads, withMVar)
 import           Control.Exception          (bracket)
@@ -86,7 +87,7 @@ import           Kafka.Consumer.Convert     (fromMessagePtr, fromNativeTopicPart
 import           Kafka.Consumer.Types       (KafkaConsumer (..))
 import           Kafka.Internal.RdKafka     (RdKafkaRespErrT (..), RdKafkaTopicPartitionListTPtr, RdKafkaTypeT (..), rdKafkaSeekPartitions, rdKafkaErrorDestroy, rdKafkaErrorCode, newRdKafkaT, newRdKafkaTopicPartitionListT, newRdKafkaTopicT, rdKafkaAssign, rdKafkaAssignment, rdKafkaCommit, rdKafkaCommitted, rdKafkaConfSetDefaultTopicConf, rdKafkaConsumeBatchQueue, rdKafkaConsumeQueue, rdKafkaConsumerClose, rdKafkaConsumerPoll, rdKafkaOffsetsStore, rdKafkaPausePartitions, rdKafkaPollSetConsumer, rdKafkaPosition, rdKafkaQueueDestroy, rdKafkaQueueNew, rdKafkaResumePartitions, rdKafkaSeek, rdKafkaSetLogLevel, rdKafkaSubscribe, rdKafkaSubscription, rdKafkaTopicConfDup, rdKafkaTopicPartitionListAdd)
 import           Kafka.Internal.Setup       (CallbackPollStatus (..), Kafka (..), KafkaConf (..), KafkaProps (..), TopicConf (..), TopicProps (..), getKafkaConf, getRdKafka, kafkaConf, topicConf, Callback(..))
-import           Kafka.Internal.Shared      (kafkaErrorToMaybe, maybeToLeft, rdKafkaErrorToEither)
+import           Kafka.Internal.Shared      (enableSaslBackgroundCallbacks, kafkaErrorToMaybe, maybeToLeft, rdKafkaErrorToEither)
 
 import Kafka.Consumer.ConsumerProperties as X
 import Kafka.Consumer.Subscription       as X
@@ -139,7 +140,8 @@ newConsumer props (Subscription ts tp) = liftIO $ do
         writeIORef qref (Just messageQueue)
 
       redErr <- redirectCallbacksPoll kafka
-      case redErr of
+      saslErr <- enableSaslBackgroundCallbacks rdk'
+      case redErr <|> saslErr of
         Just err -> do
           _ <- closeConsumer kafka
           return (Left err)
