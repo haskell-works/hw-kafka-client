@@ -60,6 +60,13 @@ pollUntilSet producer var = go (50 :: Int)
       _ <- produceMessage producer testRecord
       tryReadMVar var >>= maybe (threadDelay 100000 >> go (n - 1)) (pure . Just)
 
+-- Waits without producing, so only librdkafka's background thread can run the callback.
+waitWithoutPolling :: MVar a -> IO (Maybe a)
+waitWithoutPolling var = go (50 :: Int)
+  where
+    go 0 = pure Nothing
+    go n = tryReadMVar var >>= maybe (threadDelay 100000 >> go (n - 1)) (pure . Just)
+
 -- Waits for an error containing the given text, skipping broker connection errors.
 pollForError :: (Maybe ByteString -> IO (Either Text OAuthBearerToken)) -> String -> IO (Maybe String)
 pollForError tokenCallback expected = do
@@ -73,6 +80,12 @@ spec = describe "Kafka.Callbacks.oauthbearerTokenRefreshCallback" $ do
     seenConfig <- newEmptyMVar
     producer   <- oauthProducer (\config -> tryPutMVar seenConfig config >> pure (Right validToken)) (const (pure ()))
     pollUntilSet producer seenConfig `shouldReturn` Just (Just "test-config")
+
+  it "is called without the client polling" $ do
+    called   <- newEmptyMVar
+    producer <- oauthProducer (\_ -> tryPutMVar called () >> pure (Right validToken)) (const (pure ()))
+    waitWithoutPolling called `shouldReturn` Just ()
+    closeProducer producer
 
   it "accepts a valid token" $ do
     called <- newEmptyMVar

@@ -468,6 +468,18 @@ rdKafkaOAuthBearerSetTokenFailure k reason = do
     _ <- withCString (Text.unpack reason) $ rdKafkaOAuthBearerSetTokenFailure' k
     return ()
 
+foreign import ccall safe "rd_kafka.h rd_kafka_conf_enable_sasl_queue"
+    rdKafkaConfEnableSaslQueue' :: Ptr RdKafkaConfT -> CInt -> IO ()
+
+rdKafkaConfEnableSaslQueue :: RdKafkaConfTPtr -> IO ()
+rdKafkaConfEnableSaslQueue conf = withForeignPtr conf $ \c -> rdKafkaConfEnableSaslQueue' c 1
+
+foreign import ccall safe "rd_kafka.h rd_kafka_sasl_background_callbacks_enable"
+    rdKafkaSaslBackgroundCallbacksEnable' :: Ptr RdKafkaT -> IO RdKafkaErrorTPtr
+
+rdKafkaSaslBackgroundCallbacksEnable :: RdKafkaTPtr -> IO RdKafkaErrorTPtr
+rdKafkaSaslBackgroundCallbacksEnable k = withForeignPtr k rdKafkaSaslBackgroundCallbacksEnable'
+
 ---- Socket Callback
 type SocketCallback = Int -> Int -> Int -> Word8Ptr -> IO CInt
 

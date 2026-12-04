@@ -9,6 +9,7 @@ module Kafka.Internal.Shared
 , rdKafkaErrorToEither
 , kafkaErrorToEither
 , kafkaErrorToMaybe
+, enableSaslBackgroundCallbacks
 , maybeToLeft
 , readHeaders
 , readPayload
@@ -19,7 +20,7 @@ module Kafka.Internal.Shared
 )
 where
 
-import           Control.Exception        (throw)
+import           Control.Exception        (bracket, throw)
 import           Control.Monad            (void)
 import qualified Data.ByteString          as BS
 import qualified Data.ByteString.Internal as BSI
@@ -32,7 +33,7 @@ import           Foreign.Marshal.Alloc    (alloca)
 import           Foreign.Ptr              (Ptr, nullPtr)
 import           Foreign.Storable         (Storable (peek))
 import           Kafka.Consumer.Types     (Timestamp (..))
-import           Kafka.Internal.RdKafka   (RdKafkaMessageT (..), RdKafkaMessageTPtr, RdKafkaRespErrT (..), RdKafkaTimestampTypeT (..), Word8Ptr, rdKafkaErrno2err, rdKafkaMessageTimestamp, rdKafkaPoll, rdKafkaTopicName, rdKafkaHeaderGetAll, rdKafkaMessageHeaders)
+import           Kafka.Internal.RdKafka   (RdKafkaMessageT (..), RdKafkaMessageTPtr, RdKafkaRespErrT (..), RdKafkaTPtr, RdKafkaTimestampTypeT (..), Word8Ptr, rdKafkaErrno2err, rdKafkaErrorCode, rdKafkaErrorDestroy, rdKafkaSaslBackgroundCallbacksEnable, rdKafkaMessageTimestamp, rdKafkaPoll, rdKafkaTopicName, rdKafkaHeaderGetAll, rdKafkaMessageHeaders)
 import           Kafka.Internal.Setup     (HasKafka (..), Kafka (..))
 import           Kafka.Types              (KafkaError (..), Millis (..), Timeout (..), Headers, headersFromList)
 
@@ -80,6 +81,15 @@ kafkaErrorToMaybe err = case err of
     KafkaResponseError RdKafkaRespErrNoError -> Nothing
     _                                        -> Just err
 {-# INLINE kafkaErrorToMaybe #-}
+
+-- | Runs OAUTHBEARER token refreshes on librdkafka's background thread, so the token stays
+-- fresh even when the application does not poll. Does nothing without an OAUTHBEARER callback.
+enableSaslBackgroundCallbacks :: RdKafkaTPtr -> IO (Maybe KafkaError)
+enableSaslBackgroundCallbacks k = do
+  code <- bracket (rdKafkaSaslBackgroundCallbacksEnable k) rdKafkaErrorDestroy rdKafkaErrorCode
+  pure $ case code of
+    RdKafkaRespErrNotConfigured -> Nothing
+    _                           -> kafkaErrorToMaybe (KafkaResponseError code)
 
 maybeToLeft :: Maybe a -> Either a ()
 maybeToLeft = maybe (Right ()) Left

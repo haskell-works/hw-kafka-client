@@ -12,7 +12,7 @@ import Control.Exception (SomeException, displayException, try)
 import Data.ByteString (ByteString)
 import Data.Text (Text)
 import qualified Data.Text as Text
-import Kafka.Internal.RdKafka (rdKafkaConfSetErrorCb, rdKafkaConfSetLogCb, rdKafkaConfSetStatsCb, rdKafkaConfSetOAuthBearerTokenRefreshCb, rdKafkaOAuthBearerSetToken, rdKafkaOAuthBearerSetTokenFailure)
+import Kafka.Internal.RdKafka (rdKafkaConfSetErrorCb, rdKafkaConfSetLogCb, rdKafkaConfSetStatsCb, rdKafkaConfEnableSaslQueue, rdKafkaConfSetOAuthBearerTokenRefreshCb, rdKafkaOAuthBearerSetToken, rdKafkaOAuthBearerSetTokenFailure)
 import Kafka.Internal.Setup (getRdKafkaConf, Callback(..))
 import Kafka.Types (KafkaError(..), KafkaLogLevel(..), Millis(..), OAuthBearerToken(..))
 
@@ -68,9 +68,9 @@ statsCallback callback =
 -- if set. Return 'Left' with a reason when no token can be made: librdkafka reports it through
 -- 'errorCallback' and asks again later.
 --
--- Like other callbacks it runs while the client polls: for producers inside
--- 'Kafka.Producer.produceMessage' and 'Kafka.Producer.flushProducer', for consumers inside the
--- consumer poll. It blocks that poll, so keep it quick.
+-- Unlike other callbacks it runs on librdkafka's background thread, not while the client polls,
+-- so the token is refreshed even when an idle client does not poll. It needs the threaded
+-- runtime; keep it quick.
 --
 -- ==== __Examples__
 --
@@ -82,7 +82,10 @@ statsCallback callback =
 -- > myTokenCallback _ = Right <$> fetchToken
 oauthbearerTokenRefreshCallback :: (Maybe ByteString -> IO (Either Text OAuthBearerToken)) -> Callback
 oauthbearerTokenRefreshCallback callback =
-  Callback $ \k -> rdKafkaConfSetOAuthBearerTokenRefreshCb (getRdKafkaConf k) realCb
+  Callback $ \k -> do
+    rdKafkaConfSetOAuthBearerTokenRefreshCb (getRdKafkaConf k) realCb
+    -- a queue of its own, which newProducer and newConsumer hand to the background thread
+    rdKafkaConfEnableSaslQueue (getRdKafkaConf k)
   where
     realCb kafkaPtr config = do
       -- an exception escaping into librdkafka would kill the process
