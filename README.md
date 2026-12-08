@@ -5,6 +5,8 @@
 Kafka bindings for Haskell backed by the
 [librdkafka C module](https://github.com/edenhill/librdkafka).
 
+Requires librdkafka 1.9.0 or newer.
+
 ## Ecosystem
 
 HaskellWorks Kafka ecosystem is described here: <https://github.com/haskell-works/hw-kafka>

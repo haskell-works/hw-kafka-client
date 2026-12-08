@@ -79,7 +79,7 @@ import           Foreign.Ptr              (Ptr, nullPtr, plusPtr)
 import           Foreign.StablePtr        (newStablePtr, castStablePtrToPtr)
 import           Kafka.Internal.RdKafka   (RdKafkaRespErrT (..), RdKafkaTypeT (..), RdKafkaVuT(..), newRdKafkaT, rdKafkaErrorCode, rdKafkaErrorDestroy, rdKafkaOutqLen, rdKafkaMessageProduceVa, rdKafkaSetLogLevel)
 import           Kafka.Internal.Setup     (Kafka (..), KafkaConf (..), KafkaProps (..), TopicProps (..), kafkaConf, topicConf, Callback(..))
-import           Kafka.Internal.Shared    (pollEvents)
+import           Kafka.Internal.Shared    (enableSaslBackgroundCallbacks, pollEvents)
 import           Kafka.Producer.Convert   (copyMsgFlags, handleProduceErrT, producePartitionCInt)
 import           Kafka.Producer.Types     (KafkaProducer (..))
 
@@ -125,8 +125,9 @@ newProducer pps = liftIO $ do
     Left err    -> return . Left $ KafkaError err
     Right kafka -> do
       forM_ (ppLogLevel pps) (rdKafkaSetLogLevel kafka . fromEnum)
+      saslErr <- enableSaslBackgroundCallbacks kafka
       let prod = KafkaProducer (Kafka kafka) kc tc
-      return (Right prod)
+      return (maybe (Right prod) Left saslErr)
 
 -- | Sends a single message.
 -- Since librdkafka is backed by a queue, this function can return before messages are sent. See

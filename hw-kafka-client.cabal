@@ -135,4 +135,5 @@ test-suite tests
   build-tool-depends:   hspec-discover:hspec-discover
   other-modules:        Kafka.Consumer.ConsumerRecordMapSpec
                         Kafka.Consumer.ConsumerRecordTraverseSpec
+                        Kafka.OAuthBearerSpec
   default-language:     Haskell2010

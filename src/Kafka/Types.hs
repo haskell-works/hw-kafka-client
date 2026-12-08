@@ -20,6 +20,7 @@ module Kafka.Types
 , KafkaError(..)
 , KafkaDebug(..)
 , KafkaCompressionCodec(..)
+, OAuthBearerToken(..)
 , TopicType(..)
 , Headers, headersFromList, headersToList
 , topicType
@@ -107,6 +108,16 @@ instance Exception KafkaError where
   displayException (KafkaResponseError err) =
     "[" ++ rdKafkaErr2name err ++ "] " ++ rdKafkaErr2str err
   displayException err = show err
+
+-- | A SASL/OAUTHBEARER token returned from 'Kafka.Producer.oauthbearerTokenRefreshCallback'.
+--
+-- No 'Show' instance, so the token does not end up in logs by accident.
+data OAuthBearerToken = OAuthBearerToken
+  { obtValue      :: BS.ByteString                    -- ^ The token itself
+  , obtExpiry     :: Millis                           -- ^ When the token expires, in milliseconds since the epoch
+  , obtPrincipal  :: BS.ByteString                    -- ^ Kafka principal name associated with the token
+  , obtExtensions :: [(BS.ByteString, BS.ByteString)] -- ^ SASL extensions sent to the broker, see <https://tools.ietf.org/html/rfc7628#section-3.1 RFC 7628>
+  } deriving (Eq, Generic)
 
 -- | Available /librdkafka/ debug contexts
 data KafkaDebug =
