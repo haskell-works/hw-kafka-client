@@ -66,22 +66,16 @@ setRebalanceCallback f k e pls = do
   case e of
     KafkaResponseError RdKafkaRespErrAssignPartitions -> do
         f k (RebalanceBeforeAssign assignment)
+        -- Redirect before assigning, so that no message reaches the default queue. The other order librdkafka
+        -- allows, assign/pause/redirect/resume, can race the start of the fetch and leave a partition silent.
+        mbq <- getRdMsgQueue $ getKafkaConf k
+        forM_ mbq $ \mq ->
+          forM_ ps (\tp -> redirectPartitionQueue (getKafka k) (tpTopicName tp) (tpPartition tp) mq)
+
         protocol <- rdKafkaRebalanceProtocol kptr
         if protocol == "COOPERATIVE" 
           then void $ rdKafkaIncrementalAssign kptr pls
           else void $ rdKafkaAssign kptr pls
-
-        mbq <- getRdMsgQueue $ getKafkaConf k
-        case mbq of
-          Nothing -> pure ()
-          Just mq -> do
-            {- Magnus Edenhill:
-                If you redirect after assign() it means some messages may be forwarded to the single consumer queue,
-                so either do it before assign() or do: assign(); pause(); redirect; resume()
-            -}
-            void $ rdKafkaPausePartitions kptr pls
-            forM_ ps (\tp -> redirectPartitionQueue (getKafka k) (tpTopicName tp) (tpPartition tp) mq)
-            void $ rdKafkaResumePartitions kptr pls
 
         f k (RebalanceAssign assignment)
 
